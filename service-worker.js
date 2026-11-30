@@ -1,4 +1,4 @@
-const CACHE_NAME = 'wedding-rsvp-sj-dashboard-v3-pagination';
+const CACHE_NAME = 'wedding-rsvp-sj-guest-list-v4';
 
 const urlsToCache = [
   '/',
