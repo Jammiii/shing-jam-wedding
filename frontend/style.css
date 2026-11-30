@@ -9601,3 +9601,54 @@ button.details-btn {
   #adminContent .dashboard-page-arrow { padding: 0.4rem; }
   #adminContent .dashboard-page-arrow span { display: none; }
 }
+
+/* Guest List Management — scoped to the new admin panel only. */
+#adminContent .guest-management { margin: 1.25rem 0; }
+#adminContent .guest-management-summary {
+  cursor: pointer;
+  padding: 1.1rem 1.3rem;
+  color: #15362b;
+  font-weight: 700;
+  background: #f9fcfa;
+}
+#adminContent .guest-management-summary > span:first-child { margin-right: 1rem; }
+#adminContent .guest-management-summary i { color: #086b30; margin-right: 0.35rem; }
+#adminContent .guest-management-body { padding: 1.25rem; display: grid; gap: 1rem; }
+#adminContent .guest-management-form { display: grid; gap: 0.35rem; }
+#adminContent .guest-management-form label { font-size: 0.85rem; font-weight: 700; color: #15362b; }
+#adminContent .guest-management-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+#adminContent .guest-management-controls input,
+#adminContent .guest-management-controls select {
+  min-width: 0; max-width: 100%; flex: 1 1 200px; font: inherit; font-size: 0.85rem;
+  padding: 0.65rem; border: 1px solid #dce8df; border-radius: 8px; background: #fff; color: #15362b;
+}
+#adminContent .guest-action {
+  font: inherit; font-size: 0.8rem; font-weight: 700; min-height: 36px;
+  padding: 0.45rem 0.75rem; background: #fff; color: #29533a;
+  border: 1px solid #dce8df; border-radius: 8px; cursor: pointer;
+}
+#adminContent .guest-action-primary { color: #fff; background: #086b30; border-color: #086b30; }
+#adminContent .guest-action-warning { color: #a12b3f; border-color: #e4c3c8; }
+#adminContent .guest-action:disabled { opacity: 0.45; cursor: not-allowed; }
+#adminContent .guest-action[hidden] { display: none !important; }
+#adminContent .guest-action:focus-visible,
+#adminContent .guest-management-controls input:focus-visible,
+#adminContent .guest-management-controls select:focus-visible { outline: 2px solid #b9932c; outline-offset: 2px; }
+#adminContent .guest-management-table td:last-child { white-space: nowrap; }
+#adminContent .guest-management-table td:last-child button + button { margin-left: 0.35rem; }
+#adminContent .guest-status-active { color: #086b30; font-weight: 700; }
+#adminContent .guest-status-inactive { color: #68766f; font-weight: 700; }
+#adminContent .guest-management-notice { color: #086b30; font-size: 0.85rem; min-height: 1.2em; }
+#adminContent .guest-management-notice.is-error { color: #a12b3f; }
+#adminContent .guest-management-pages { justify-content: flex-end; font-size: 0.8rem; color: #60736b; }
+#adminContent .guest-management-pages span { margin-right: auto; }
+.guest-suggestions .guest-search-notice { color: #68766f; cursor: default; }
+@media (max-width: 600px) {
+  #adminContent .guest-management-body { padding: 0.8rem; }
+  #adminContent .guest-management-summary { padding: 0.85rem; }
+  #adminContent .guest-management-summary > span:last-child { display: block; margin-top: 0.3rem; }
+  #adminContent .guest-management-controls input,
+  #adminContent .guest-management-controls select { flex-basis: 100%; }
+}
+
+#adminContent .guest-management-table { min-width: 600px; }
