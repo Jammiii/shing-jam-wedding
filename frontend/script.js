@@ -869,163 +869,60 @@ document.addEventListener("DOMContentLoaded", function () {
   const guestInput = document.getElementById("guest_name");
   const guestSuggestions = document.getElementById("guestSuggestions");
 
-  const guestList = [
-    "Allan Tijulan",
-    "Lovelyn Tijulan",
-    "Arlyn Malic",
-    "Raquel Castillo",
-    "Jowelyn Tijulan",
-    "Robert Castillo",
-    "Jesus Geronimo",
-    "Rico Malic",
-    "Annjane Tijulan",
-    "Allen Jay Tijulan",
-    "Karenne Tijulan",
-    "John William Malic",
-    "John Paul Malic",
-    "John Kyle Malic",
-    "Razey Cielo Castillo",
-    "Heaven Geronimo",
-    "Magnus Geronimo",
-    "Luke Malic",
-    "Annalyn Soriano",
-    "Anacleto Basilio",
-    "Cecilia Basilio",
-    "Mary Grace Basilio",
-    "Anna Grace Basilio",
-    "Mark Caliv Basilio",
-    "Noeme Grace Basilio",
-    "Mark Ezekiel Basilio",
-    "Lea Raquel Grace Basilio",
-    "Realita Basilio",
-    "Conception Basilio",
-    "Ageline Basilio",
-    "Benny Basilio",
-    "Bebeth Basilio",
-    "Nicole Basilio",
-    "Elvira Ravino",
-    "Mervin Ravino",
-    "Elmelie Ravino",
-    "Ugo Ravino",
-    "Hanna Ravino",
-    "Rebecca Ravino",
-    "Joseph Ravino",
-    "Abraham Ravino",
-    "BonBon Ravino",
-    "Sanghyun Kim",
-    "Helen Ines",
-    "Elly Ines",
-    "Jerome Ines",
-    "Maggie Ines",
-    "Ian Ines",
-    "Markus Ines",
-    "Rochelle Ines",
-    "Mikaela Carandang",
-    "Matmat Carandang",
-    "Ronniel Carandang",
-    "Lovelyn Fabellar",
-    "Irish Sagbang",
-    "Dame Pagsuyuin",
-    "Ricky Mae Coaching",
-    "EJ Malapajo",
-    "Felson Maestro",
-    "Arvin Gado",
-    "Quirino Tamayo",
-    "Ma. Jeanette De Luna",
-    "Saffiya Yusuf",
-    "Fozia Yusuf",
-    "Marie Glainess Gemperoso",
-    "Rosa Mwangonde",
-    "Ludivico Gaa",
-    "Angela Takano",
-    "Sachi Takano",
-    "Sarah Monsalve",
-    "Harmony Monsalve",
-    "Rosalita Fabic",
-    "Hansel Fabic",
-    "Vincent Agbayani",
-    "Evalyn Agbayani",
-    "Ishmylene Fernando",
-    "Alrey C. Maning",
-    "Samuel Ruga",
-    "Haide Ruga",
-    "Lea Ruga",
-    "Linda Ruga",
-    "Josephine Bolor",
-    "Bilog Bolor",
-    "Jennifer Bolor",
-    "Susan Oracion",
-    "Felipino Oracion",
-    "Clifford Oracion",
-    "Rodelyn Gupit",
-    "Larz Ricafranca",
-    "Ehlyn Ricafranca",
-    "Richard Llanto",
-    "Mark Madolora",
-    "Ian Ogayon",
-    "Jay Abayabay",
-    "Joshua Manoto",
-    "Ping Espela",
-    "Ramil Alzate",
-    "Erly Silanga",
-    "Jemma Fajutnao",
-    "Giselle Gamol",
-    "Beejay Jalipa",
-    "Maurice Jalipa",
-    "Joemer Prada",
-    "Justin Tamboong",
-    "Rejie Padua",
-    "Rhinjie Yson",
-    "Rynette Husana",
-    "Nora Nemoto",
-    "Ai Nemoto",
-    "Yu Nemoto",
-    "Wendy Mae Gadon",
-    "Yuka Aotake",
-    "Lovely Mendoza",
-    "Eliboy Mendoza"
-  ];
-
+  // Guest suggestions now come from Supabase via the guest list API.
   if (guestInput && guestSuggestions) {
-    guestInput.addEventListener("input", function () {
-      const value = this.value.toLowerCase().trim();
+    let guestSearchTimer;
+    let guestSearchController;
+    let guestSearchVersion = 0;
 
-      guestSuggestions.innerHTML = "";
+    function closeGuestSuggestions() {
+      clearTimeout(guestSearchTimer);
+      guestSearchController?.abort();
+      guestSearchVersion++;
+      guestSuggestions.replaceChildren();
+      guestSuggestions.style.display = "none";
+    }
 
-      if (!value) {
-        guestSuggestions.style.display = "none";
-        return;
-      }
+    function searchGuestNames() {
+      closeGuestSuggestions();
+      const value = guestInput.value.trim();
+      if (guestInput.disabled || value.length < 2) return;
+      const version = guestSearchVersion;
+      guestSearchTimer = setTimeout(async () => {
+        guestSearchController = new AbortController();
+        try {
+          const response = await fetch(`/api/guests?name=${encodeURIComponent(value)}`, {
+            signal: guestSearchController.signal, cache: "no-store"
+          });
+          const data = await response.json();
+          if (!response.ok || !data.success) throw new Error("Guest search unavailable");
+          if (version !== guestSearchVersion || guestInput.disabled) return;
+          data.results.forEach(guest => {
+            const item = document.createElement("div");
+            item.className = "guest-suggestion-item";
+            item.textContent = guest;
+            item.addEventListener("click", () => {
+              guestInput.value = guest;
+              closeGuestSuggestions();
+            });
+            guestSuggestions.appendChild(item);
+          });
+          guestSuggestions.style.display = data.results.length ? "block" : "none";
+        } catch (error) {
+          if (error.name === "AbortError" || version !== guestSearchVersion || guestInput.disabled) return;
+          const notice = document.createElement("div");
+          notice.className = "guest-suggestion-item guest-search-notice";
+          notice.textContent = "Guest search unavailable. You can still enter your name manually.";
+          guestSuggestions.replaceChildren(notice);
+          guestSuggestions.style.display = "block";
+        }
+      }, 250);
+    }
 
-      const matches = guestList.filter((guest) =>
-          guest.toLowerCase().includes(value)
-      );
-
-      if (matches.length === 0) {
-        guestSuggestions.style.display = "none";
-        return;
-      }
-
-      matches.forEach((guest) => {
-        const item = document.createElement("div");
-        item.className = "guest-suggestion-item";
-        item.textContent = guest;
-
-        item.addEventListener("click", () => {
-          guestInput.value = guest;
-          guestSuggestions.style.display = "none";
-        });
-
-        guestSuggestions.appendChild(item);
-      });
-
-      guestSuggestions.style.display = "block";
-    });
-
+    guestInput.addEventListener("input", searchGuestNames);
+    guestInput.addEventListener("focus", searchGuestNames);
     document.addEventListener("click", function (e) {
-      if (!e.target.closest(".guest-search-wrapper")) {
-        guestSuggestions.style.display = "none";
-      }
+      if (!e.target.closest(".guest-search-wrapper")) closeGuestSuggestions();
     });
   }
   // Conditional form fields
@@ -1846,6 +1743,7 @@ document.addEventListener("DOMContentLoaded", function () {
     if (loginFormContainer) loginFormContainer.style.display = isLoggedIn ? "none" : "block";
     if (adminContent) adminContent.style.display = isLoggedIn ? "block" : "none";
     if (logoutBtn) logoutBtn.hidden = !isLoggedIn;
+    if (!isLoggedIn) clearGuestManagement();
   }
 
   async function showAdminPanel() {
@@ -1898,6 +1796,260 @@ document.addEventListener("DOMContentLoaded", function () {
     adminAllRsvps = data.stats.all_rsvps || data.stats.recent_rsvps || [];
     updateRSVPTable(adminAllRsvps);
     setAdminLoggedIn(true);
+    void loadGuestManagement();
+  }
+
+  // Guest List Management. Keeps invitation records separate from the RSVP table.
+  const guestManagement = document.getElementById("guestManagement");
+  const guestManagementCount = document.getElementById("guestManagementCount");
+  const guestAddForm = document.getElementById("guestAddForm");
+  const guestAddName = document.getElementById("guestAddName");
+  const guestAddButton = document.getElementById("guestAddButton");
+  const guestCancelEdit = document.getElementById("guestCancelEdit");
+  const guestImportForm = document.getElementById("guestImportForm");
+  const guestCsvFile = document.getElementById("guestCsvFile");
+  const guestManagementSearch = document.getElementById("guestManagementSearch");
+  const guestManagementFilter = document.getElementById("guestManagementFilter");
+  const guestManagementRefresh = document.getElementById("guestManagementRefresh");
+  const guestManagementNotice = document.getElementById("guestManagementNotice");
+  const guestManagementRows = document.getElementById("guestManagementRows");
+  const guestManagementRange = document.getElementById("guestManagementRange");
+  const guestManagementPrev = document.getElementById("guestManagementPrev");
+  const guestManagementNext = document.getElementById("guestManagementNext");
+  let managedGuests = [];
+  let guestManagementPage = 1;
+  let editingGuestId = null;
+  let guestManagementBusy = false;
+  let guestManagementVersion = 0;
+
+  function guestNotice(message, error = false) {
+    if (!guestManagementNotice) return;
+    guestManagementNotice.textContent = message;
+    guestManagementNotice.classList.toggle("is-error", error);
+  }
+
+  function resetGuestEdit() {
+    editingGuestId = null;
+    if (!guestAddForm) return;
+    guestAddForm.reset();
+    guestAddButton.textContent = "Add Guest";
+    guestCancelEdit.hidden = true;
+  }
+
+  function clearGuestManagement() {
+    if (!guestManagement) return;
+    guestManagementVersion++;
+    managedGuests = [];
+    setGuestBusy(false);
+    guestManagementPage = 1;
+    resetGuestEdit();
+    guestImportForm.reset();
+    guestManagementSearch.value = "";
+    guestManagementFilter.value = "all";
+    guestManagementRows.replaceChildren();
+    guestManagementCount.textContent = "Invited guests";
+    guestManagementRange.textContent = "";
+    guestNotice("");
+    guestManagement.open = false;
+  }
+
+  async function guestApi(method = "GET", body) {
+    const token = localStorage.getItem("adminToken");
+    if (!token) throw new Error("Please log in again.");
+    const response = await fetch("/api/guests?mode=admin", {
+      method, cache: "no-store",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      ...(body ? { body: JSON.stringify(body) } : {})
+    });
+    const result = await response.json();
+    if (response.status === 401 && localStorage.getItem("adminToken") === token) {
+      localStorage.removeItem("adminToken");
+      localStorage.removeItem("adminUser");
+      setAdminLoggedIn(false);
+      showMessage("Your admin session has expired. Please log in again.", "error");
+    }
+    if (!response.ok || !result.success) throw new Error(result.error || "Guest list request failed.");
+    return result;
+  }
+
+  function setGuestBusy(busy) {
+    guestManagementBusy = busy;
+    if (!guestManagement) return;
+    guestManagement.querySelectorAll("button, input, select").forEach(element => { element.disabled = busy; });
+    if (!busy) renderGuestManagement();
+  }
+
+  function renderGuestManagement() {
+    if (!guestManagementRows) return;
+    const active = managedGuests.filter(guest => guest.is_active).length;
+    const pending = managedGuests.filter(guest => guest.is_active && !guest.attendance).length;
+    guestManagementCount.textContent = `${managedGuests.length} total · ${active} active · ${pending} awaiting RSVP`;
+    const search = guestManagementSearch.value.trim().toLowerCase();
+    const filter = guestManagementFilter.value;
+    const filtered = managedGuests.filter(guest => {
+      if (!guest.guest_name.toLowerCase().includes(search)) return false;
+      if (filter === "active") return guest.is_active;
+      if (filter === "inactive") return !guest.is_active;
+      if (filter === "pending") return !guest.attendance;
+      if (filter === "attending") return guest.attendance === "Accepts with pleasure";
+      if (filter === "declining") return guest.attendance === "Regretfully declines";
+      return true;
+    });
+    const pageSize = 20;
+    const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
+    guestManagementPage = Math.min(Math.max(1, guestManagementPage), pages);
+    const start = (guestManagementPage - 1) * pageSize;
+    guestManagementRows.replaceChildren();
+    if (!filtered.length) {
+      const row = guestManagementRows.insertRow();
+      const cell = row.insertCell();
+      cell.colSpan = 4;
+      cell.textContent = "No matching invited guests.";
+    }
+    filtered.slice(start, start + pageSize).forEach(guest => {
+      const row = guestManagementRows.insertRow();
+      row.insertCell().textContent = guest.guest_name;
+      const invitation = row.insertCell();
+      invitation.textContent = guest.is_active ? "Active" : "Inactive";
+      invitation.className = guest.is_active ? "guest-status-active" : "guest-status-inactive";
+      row.insertCell().textContent = guest.attendance || "Not responded";
+      const actions = row.insertCell();
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "guest-action";
+      edit.textContent = "Edit";
+      edit.disabled = guestManagementBusy || Boolean(guest.attendance);
+      if (guest.attendance) edit.title = "Names with a submitted RSVP cannot be renamed here.";
+      edit.addEventListener("click", () => {
+        editingGuestId = guest.id;
+        guestAddName.value = guest.guest_name;
+        guestAddButton.textContent = "Save Name";
+        guestCancelEdit.hidden = false;
+        guestAddName.focus();
+      });
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className = `guest-action ${guest.is_active ? "guest-action-warning" : "guest-action-primary"}`;
+      toggle.textContent = guest.is_active ? "Deactivate" : "Reactivate";
+      toggle.disabled = guestManagementBusy;
+      toggle.addEventListener("click", () => {
+        if (guest.is_active && !window.confirm(`Hide ${guest.guest_name} from RSVP name suggestions? Existing RSVPs are kept.`)) return;
+        void runGuestChange(async () => {
+          await guestApi("PATCH", { id: guest.id, is_active: !guest.is_active });
+          return guest.is_active ? "Guest deactivated." : "Guest reactivated.";
+        });
+      });
+      actions.append(edit, toggle);
+    });
+    guestManagementRange.textContent = filtered.length ? `Showing ${start + 1}–${Math.min(start + pageSize, filtered.length)} of ${filtered.length}` : "0 guests";
+    guestManagementPrev.disabled = guestManagementBusy || guestManagementPage === 1;
+    guestManagementNext.disabled = guestManagementBusy || guestManagementPage === pages;
+  }
+
+  async function loadGuestManagement(showLoading = true) {
+    if (!guestManagement || guestManagementBusy) return;
+    const version = ++guestManagementVersion;
+    const token = localStorage.getItem("adminToken");
+    if (!token) return;
+    if (showLoading) guestNotice("Loading invited guests…");
+    setGuestBusy(true);
+    try {
+      const result = await guestApi();
+      if (version !== guestManagementVersion || localStorage.getItem("adminToken") !== token) return;
+      managedGuests = result.guests;
+      guestNotice("");
+    } catch (error) {
+      if (version === guestManagementVersion && localStorage.getItem("adminToken") === token) guestNotice(error.message, true);
+    } finally {
+      if (version === guestManagementVersion) setGuestBusy(false);
+    }
+  }
+
+  async function runGuestChange(change) {
+    if (guestManagementBusy) return;
+    const token = localStorage.getItem("adminToken");
+    if (!token) return;
+    const version = ++guestManagementVersion;
+    setGuestBusy(true);
+    guestNotice("Saving…");
+    let savedMessage = "";
+    try {
+      savedMessage = await change();
+      if (version !== guestManagementVersion || localStorage.getItem("adminToken") !== token) return;
+      const result = await guestApi();
+      if (version !== guestManagementVersion || localStorage.getItem("adminToken") !== token) return;
+      managedGuests = result.guests;
+      guestNotice(savedMessage);
+    } catch (error) {
+      if (version === guestManagementVersion && localStorage.getItem("adminToken") === token) guestNotice(savedMessage ? `${savedMessage} List refresh failed; use Refresh.` : error.message, true);
+    } finally {
+      if (version === guestManagementVersion) setGuestBusy(false);
+    }
+  }
+
+  // One-column CSV reader with quoted fields, escaped quotes, CRLF and UTF-8 BOM support.
+  function parseGuestCsv(text) {
+    const rows = [];
+    let row = [], field = "", quoted = false, closed = false;
+    text = text.replace(/^\uFEFF/, "");
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (quoted) {
+        if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
+        else if (c === '"') { quoted = false; closed = true; }
+        else field += c;
+      } else if (c === ',' || c === '\r' || c === '\n') {
+        row.push(field); field = ""; closed = false;
+        if (c !== ',') {
+          if (c === '\r' && text[i + 1] === '\n') i++;
+          rows.push(row); row = [];
+        }
+      } else if (c === '"' && !field && !closed) quoted = true;
+      else if (c === '"' || closed) throw new Error("Invalid CSV quoting.");
+      else field += c;
+    }
+    if (quoted) throw new Error("Invalid CSV: unclosed quotation mark.");
+    row.push(field); rows.push(row);
+    const nonempty = rows.filter(row => row.some(field => field.trim()));
+    if (nonempty.some(row => row.length !== 1)) throw new Error("CSV must contain exactly one column of guest names. Quote names containing commas.");
+    const names = nonempty.map(row => row[0].trim());
+    if (names.length && /^(guest[ _]name|full[ _]name|name)$/i.test(names[0])) names.shift();
+    if (!names.length || names.length > 500) throw new Error("CSV must contain 1–500 guest names.");
+    return names;
+  }
+
+  if (guestManagement) {
+    guestAddForm.addEventListener("submit", event => {
+      event.preventDefault();
+      const name = guestAddName.value.trim();
+      const id = editingGuestId;
+      const token = localStorage.getItem("adminToken");
+      void runGuestChange(async () => {
+        const result = await guestApi(id ? "PATCH" : "POST", id ? { id, guest_name: name } : { guest_name: name });
+        if (localStorage.getItem("adminToken") === token) resetGuestEdit();
+        return id ? "Guest name updated." : result.added ? "Guest added to RSVP suggestions." : "Guest already exists. Reactivate it if it is inactive.";
+      });
+    });
+    guestCancelEdit.addEventListener("click", resetGuestEdit);
+    guestImportForm.addEventListener("submit", event => {
+      event.preventDefault();
+      const file = guestCsvFile.files[0];
+      if (!file) return;
+      const token = localStorage.getItem("adminToken");
+      void runGuestChange(async () => {
+        if (file.size > 1024 * 1024) throw new Error("CSV must be smaller than 1 MB.");
+        const names = parseGuestCsv(await file.text());
+        if (localStorage.getItem("adminToken") !== token) throw new Error("Admin session changed.");
+        const result = await guestApi("POST", { names });
+        if (localStorage.getItem("adminToken") === token) guestImportForm.reset();
+        return `${result.added} added; ${result.skipped} duplicates skipped.`;
+      });
+    });
+    guestManagementSearch.addEventListener("input", () => { guestManagementPage = 1; renderGuestManagement(); });
+    guestManagementFilter.addEventListener("change", () => { guestManagementPage = 1; renderGuestManagement(); });
+    guestManagementRefresh.addEventListener("click", () => { void loadGuestManagement(); });
+    guestManagementPrev.addEventListener("click", () => { guestManagementPage--; renderGuestManagement(); });
+    guestManagementNext.addEventListener("click", () => { guestManagementPage++; renderGuestManagement(); });
   }
 
   // Update admin login form
