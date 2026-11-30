@@ -1713,6 +1713,57 @@
             </section>
           </div>
 
+          <!-- Guest List Management: independent of submitted RSVP records. -->
+          <details id="guestManagement" class="dashboard-table-panel guest-management">
+            <summary class="guest-management-summary">
+              <span><i class="fas fa-user-plus" aria-hidden="true"></i> Guest List Management</span>
+              <span id="guestManagementCount" class="dashboard-chart-note">Loading invited guests…</span>
+            </summary>
+            <div class="guest-management-body">
+              <p class="dashboard-chart-note">Add invited guests to RSVP name suggestions. Deactivate a guest to hide their name without deleting their RSVP.</p>
+              <form id="guestAddForm" class="guest-management-form">
+                <label for="guestAddName">Guest full name</label>
+                <div class="guest-management-controls">
+                  <input id="guestAddName" type="text" minlength="2" maxlength="120" required autocomplete="off" placeholder="Enter full name">
+                  <button id="guestAddButton" type="submit" class="guest-action guest-action-primary"><i class="fas fa-plus" aria-hidden="true"></i> Add Guest</button>
+                  <button id="guestCancelEdit" type="button" class="guest-action" hidden>Cancel edit</button>
+                </div>
+              </form>
+              <form id="guestImportForm" class="guest-management-form">
+                <label for="guestCsvFile">Bulk import CSV</label>
+                <div class="guest-management-controls">
+                  <input id="guestCsvFile" type="file" accept=".csv,text/csv" required>
+                  <button type="submit" class="guest-action"><i class="fas fa-file-import" aria-hidden="true"></i> Import CSV</button>
+                </div>
+                <p class="dashboard-chart-note">One name per row; optional Guest Name header. Up to 500 names per import. Duplicates are skipped.</p>
+              </form>
+              <div class="guest-management-controls guest-management-filters">
+                <input id="guestManagementSearch" type="search" placeholder="Search invited guests…" aria-label="Search invited guests">
+                <select id="guestManagementFilter" aria-label="Filter guests">
+                  <option value="all">All guests</option>
+                  <option value="active">Active</option>
+                  <option value="inactive">Inactive</option>
+                  <option value="pending">Not responded</option>
+                  <option value="attending">Attending</option>
+                  <option value="declining">Declining</option>
+                </select>
+                <button id="guestManagementRefresh" type="button" class="guest-action"><i class="fas fa-sync-alt" aria-hidden="true"></i> Refresh</button>
+              </div>
+              <p id="guestManagementNotice" class="guest-management-notice" role="status" aria-live="polite"></p>
+              <div class="dashboard-table-scroll" role="region" aria-label="Invited guest list" tabindex="0">
+                <table class="rsvp-table guest-management-table">
+                  <thead><tr><th>Guest Name</th><th>Invitation</th><th>RSVP Status</th><th>Actions</th></tr></thead>
+                  <tbody id="guestManagementRows"></tbody>
+                </table>
+              </div>
+              <div class="guest-management-controls guest-management-pages">
+                <span id="guestManagementRange" aria-live="polite"></span>
+                <button id="guestManagementPrev" type="button" class="guest-action" disabled>Previous</button>
+                <button id="guestManagementNext" type="button" class="guest-action" disabled>Next</button>
+              </div>
+            </div>
+          </details>
+
           <section class="dashboard-table-panel" aria-labelledby="allRsvpsHeading">
             <div class="dashboard-table-heading">
               <div>
