@@ -136,8 +136,23 @@
 </section>
 
 <script>
+// Keep the last row accessible above the persistent parent music controls.
+if (window.parent !== window) {
+  document.body.style.paddingBottom = "120px";
+}
+
 function goBack(e) {
   e.preventDefault();
+
+  // Embedded visits return to the live invitation and its existing music player.
+  if (window.parent !== window) {
+    try {
+      if (typeof window.parent.closeWeddingSubpage === "function") {
+        window.parent.closeWeddingSubpage();
+        return;
+      }
+    } catch (error) {}
+  }
 
   // Use browser history only when the previous page is the main invitation.
   const referrer = document.referrer ? new URL(document.referrer) : null;
@@ -197,6 +212,8 @@ modal.addEventListener('click', function(e) {
 document.addEventListener('keydown', function(e) {
   if (e.key === 'Escape' && modal.classList.contains('active')) {
     closeModal();
+  } else if (e.key === 'Escape' && window.parent !== window) {
+    goBack(e);
   }
 });
 </script>
