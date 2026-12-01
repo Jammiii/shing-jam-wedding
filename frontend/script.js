@@ -514,131 +514,8 @@ document.addEventListener("DOMContentLoaded", function () {
                 weddingContent.style.opacity = "1";
                 weddingContent.style.transform = "translateY(0) scale(1)";
 
-                // START MUSIC WHEN ENVELOPE OPENS - icon should show volume up
-                if (backgroundMusic) {
-                  backgroundMusic.volume = 0.3;
-                  const playPromise = backgroundMusic.play();
-
-                  if (playPromise !== undefined) {
-                    playPromise
-                        .then(() => {
-                          console.log("Music started successfully");
-                          // Update icon to show volume up
-                          if (musicToggle) {
-                            musicToggle.innerHTML =
-                                '<i class="fas fa-pause"></i>';
-                            musicToggle.setAttribute("data-playing", "true");
-                          }
-
-                          if (spotifyPlayer) {
-                            spotifyPlayer.classList.add("playing");
-                          }
-                        })
-                        .catch((e) => {
-                          console.log("Auto-play prevented");
-                          // Keep icon as mute if autoplay failed
-                          if (musicToggle) {
-                            musicToggle.innerHTML =
-                                '<i class="fas fa-play"></i>';
-                            musicToggle.setAttribute("data-playing", "false");
-                          }
-
-                          if (spotifyPlayer) {
-                            spotifyPlayer.classList.remove("playing");
-                          }
-                        });
-                  }
-                }
-                // Toggle music when touching anywhere
-                document.addEventListener("click", function (e) {
-
-                  // ignore form elements/buttons
-                  if (
-                      e.target.closest("button") ||
-                      e.target.closest("input") ||
-                      e.target.closest("textarea") ||
-                      e.target.closest("select") ||
-                      e.target.closest("a") ||
-
-                      e.target.closest(".guest-search-wrapper") ||
-                      e.target.closest(".guest-suggestion-item") ||
-
-                      e.target.closest(".spotify-player") ||
-                      e.target.closest(".music-toggle") ||
-                      // FAQ
-                      e.target.closest(".faq-question") ||
-                      e.target.closest(".faq-item") ||
-
-                      // Attire
-                      e.target.closest(".attire-detail") ||
-                      e.target.closest(".attire-sample-btn") ||
-                      e.target.closest("summary") ||
-                      e.target.closest("details") ||
-
-                      // Travel / Details
-                      e.target.closest(".travel-route") ||
-                      e.target.closest(".travel-link") ||
-                      e.target.closest(".details-btn") ||
-                      e.target.closest(".copy-btn") ||
-
-                      // Gallery
-                      e.target.closest(".cube-gallery") ||
-                      e.target.closest(".cube-nav") ||
-                      e.target.closest(".cube-face") ||
-                      e.target.closest(".cube-track") ||
-                      e.target.closest(".cube-dots") ||
-                      e.target.closest(".view-gallery-btn") ||
-
-                      // Gift Registry
-                      e.target.closest("#toggleGiftGridBtn") ||
-                      e.target.closest(".global-toggle-btn") ||
-                      e.target.closest(".gift-card") ||
-
-                      // RSVP Modal
-                      e.target.closest(".rsvp-modal") ||
-                      e.target.closest(".rsvp-modal-content") ||
-                      e.target.closest(".rsvp-modal-close")
-                  ) {
-                    return;
-                  }
-
-                  if (!backgroundMusic) return;
-
-                  if (backgroundMusic.paused) {
-                    backgroundMusic.play();
-
-                    if (musicToggle) {
-                      musicToggle.innerHTML =
-                          '<i class="fas fa-pause"></i>';
-
-                      musicToggle.setAttribute(
-                          "data-playing",
-                          "true"
-                      );
-                    }
-
-                    if (spotifyPlayer) {
-                      spotifyPlayer.classList.add("playing");
-                    }
-
-                  } else {
-                    backgroundMusic.pause();
-
-                    if (musicToggle) {
-                      musicToggle.innerHTML =
-                          '<i class="fas fa-play"></i>';
-
-                      musicToggle.setAttribute(
-                          "data-playing",
-                          "false"
-                      );
-                    }
-
-                    if (spotifyPlayer) {
-                      spotifyPlayer.classList.remove("playing");
-                    }
-                  }
-                });
+                // Start music after the envelope opens using the shared player.
+                playCurrentSong();
                 window.scrollTo({
                   top: 0,
                   behavior: "smooth"
@@ -739,40 +616,104 @@ document.addEventListener("DOMContentLoaded", function () {
     }
   }
 
+  // Preserve the playlist state in this browser tab when visiting another page.
+  const musicStateKey = "weddingMusicStateV1";
+  let musicWantsPlayback = false;
+  let restoredMusicState = null;
+
+  function readMusicState() {
+    try {
+      const state = JSON.parse(sessionStorage.getItem(musicStateKey) || "null");
+      if (!state || !Number.isInteger(state.index) ||
+          state.index < 0 || state.index >= songs.length ||
+          !Number.isFinite(state.time) || state.time < 0 ||
+          typeof state.playing !== "boolean") return null;
+      return state;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function saveMusicState() {
+    if (!backgroundMusic || history.state?.weddingEnvelopeOpened !== true) return;
+    try {
+      sessionStorage.setItem(musicStateKey, JSON.stringify({
+        index: currentSongIndex,
+        time: Number.isFinite(backgroundMusic.currentTime) ? backgroundMusic.currentTime : 0,
+        playing: musicWantsPlayback
+      }));
+    } catch (error) {
+      // The player still works if browser storage is unavailable.
+    }
+  }
+
+  function syncMusicControls() {
+    if (!backgroundMusic) return;
+    const playing = !backgroundMusic.paused && !backgroundMusic.ended;
+    if (musicToggle) {
+      musicToggle.innerHTML = playing ? '<i class="fas fa-pause"></i>' : '<i class="fas fa-play"></i>';
+      musicToggle.setAttribute("data-playing", String(playing));
+    }
+    if (spotifyPlayer) {
+      spotifyPlayer.classList.toggle("playing", playing);
+    }
+  }
+
   function playCurrentSong() {
     if (!backgroundMusic) return;
 
+    musicWantsPlayback = true;
     backgroundMusic.volume = 0.3;
 
-    backgroundMusic.play().then(() => {
-      if (musicToggle) {
-        musicToggle.innerHTML = '<i class="fas fa-pause"></i>';
-        musicToggle.setAttribute("data-playing", "true");
-      }
-
-      if (spotifyPlayer) {
-        spotifyPlayer.classList.add("playing");
-      }
-    });
+    // Some browsers require another user gesture after a full page reload.
+    // Keep the requested state so a tap on the page or player can retry.
+    const playPromise = backgroundMusic.play();
+    if (playPromise !== undefined) {
+      playPromise.then(syncMusicControls).catch(() => {
+        syncMusicControls();
+      });
+    }
   }
 
   function pauseCurrentSong() {
     if (!backgroundMusic) return;
 
+    musicWantsPlayback = false;
     backgroundMusic.pause();
+    syncMusicControls();
+  }
 
-    if (musicToggle) {
-      musicToggle.innerHTML = '<i class="fas fa-play"></i>';
-      musicToggle.setAttribute("data-playing", "false");
+  if (envelopeAlreadyOpened) {
+    restoredMusicState = readMusicState();
+    if (restoredMusicState) {
+      currentSongIndex = restoredMusicState.index;
+      musicWantsPlayback = restoredMusicState.playing;
     }
-
-    if (spotifyPlayer) {
-      spotifyPlayer.classList.remove("playing");
-    }
+  } else {
+    // A new invitation starts normally; do not inherit an old visit's music.
+    try { sessionStorage.removeItem(musicStateKey); } catch (error) {}
   }
 
   if (musicToggle && backgroundMusic) {
     loadSong(currentSongIndex);
+
+    if (restoredMusicState) {
+      // Set the initial seek position before play(), even while metadata loads.
+      // The media element applies this position once metadata becomes available.
+      try {
+        backgroundMusic.currentTime = restoredMusicState.time;
+      } catch (error) {
+        // If seeking is not available yet, retry when this song's metadata arrives.
+        const restoreIndex = currentSongIndex;
+        backgroundMusic.addEventListener("loadedmetadata", () => {
+          if (currentSongIndex === restoreIndex) {
+            try { backgroundMusic.currentTime = restoredMusicState.time; } catch (error) {}
+          }
+        }, { once: true });
+      }
+      if (musicWantsPlayback) playCurrentSong();
+      else syncMusicControls();
+    }
 
     musicToggle.addEventListener("click", function (e) {
       e.preventDefault();
@@ -817,21 +758,80 @@ document.addEventListener("DOMContentLoaded", function () {
       playCurrentSong();
     });
   }
-  if (backgroundMusic && spotifyPlayer) {
+  if (backgroundMusic) {
+    backgroundMusic.addEventListener("play", syncMusicControls);
+    backgroundMusic.addEventListener("pause", syncMusicControls);
+    backgroundMusic.addEventListener("ended", syncMusicControls);
 
-    backgroundMusic.addEventListener("play", () => {
-      spotifyPlayer.classList.add("playing");
+    // pagehide also covers the browser's Back button and full page reloads.
+    window.addEventListener("pagehide", saveMusicState);
+    window.addEventListener("pageshow", (event) => {
+      if (!event.persisted || history.state?.weddingEnvelopeOpened !== true) return;
+      // A back-forward cache restore keeps the original audio element alive.
+      // Do not reload the track or seek it again.
+      if (musicWantsPlayback && backgroundMusic.paused) playCurrentSong();
+      else if (!musicWantsPlayback && !backgroundMusic.paused) pauseCurrentSong();
+      syncMusicControls();
     });
-
-    backgroundMusic.addEventListener("pause", () => {
-      spotifyPlayer.classList.remove("playing");
-    });
-
-    backgroundMusic.addEventListener("ended", () => {
-      spotifyPlayer.classList.remove("playing");
-    });
-
   }
+
+  // Toggle music when touching anywhere, including after returning from a subpage.
+  document.addEventListener("click", function (e) {
+    if (history.state?.weddingEnvelopeOpened !== true) return;
+    // ignore form elements/buttons
+    if (
+        e.target.closest("button") ||
+        e.target.closest("input") ||
+        e.target.closest("textarea") ||
+        e.target.closest("select") ||
+        e.target.closest("a") ||
+
+        e.target.closest(".guest-search-wrapper") ||
+        e.target.closest(".guest-suggestion-item") ||
+
+        e.target.closest(".spotify-player") ||
+        e.target.closest(".music-toggle") ||
+        // FAQ
+        e.target.closest(".faq-question") ||
+        e.target.closest(".faq-item") ||
+
+        // Attire
+        e.target.closest(".attire-detail") ||
+        e.target.closest(".attire-sample-btn") ||
+        e.target.closest("summary") ||
+        e.target.closest("details") ||
+
+        // Travel / Details
+        e.target.closest(".travel-route") ||
+        e.target.closest(".travel-link") ||
+        e.target.closest(".details-btn") ||
+        e.target.closest(".copy-btn") ||
+
+        // Gallery
+        e.target.closest(".cube-gallery") ||
+        e.target.closest(".cube-nav") ||
+        e.target.closest(".cube-face") ||
+        e.target.closest(".cube-track") ||
+        e.target.closest(".cube-dots") ||
+        e.target.closest(".view-gallery-btn") ||
+
+        // Gift Registry
+        e.target.closest("#toggleGiftGridBtn") ||
+        e.target.closest(".global-toggle-btn") ||
+        e.target.closest(".gift-card") ||
+
+        // RSVP Modal
+        e.target.closest(".rsvp-modal") ||
+        e.target.closest(".rsvp-modal-content") ||
+        e.target.closest(".rsvp-modal-close")
+    ) {
+      return;
+    }
+
+    if (!backgroundMusic) return;
+    if (backgroundMusic.paused) playCurrentSong();
+    else pauseCurrentSong();
+  });
   if (scrollProgress) {
     function updateScrollProgress() {
       const scrollTop = window.pageYOffset;
@@ -1601,6 +1601,7 @@ document.addEventListener("DOMContentLoaded", function () {
   if (openFullGalleryBtn) {
     openFullGalleryBtn.addEventListener("click", function () {
       rememberOpenedEnvelope("gallery");
+      saveMusicState();
       window.location.href = "full-gallery.html";
     });
   }
@@ -1609,6 +1610,7 @@ document.addEventListener("DOMContentLoaded", function () {
   document.querySelectorAll(".attire-sample-btn").forEach((link) => {
     link.addEventListener("click", () => {
       rememberOpenedEnvelope("attire");
+      saveMusicState();
     });
   });
 
