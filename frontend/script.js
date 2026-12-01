@@ -361,6 +361,18 @@ document.addEventListener("DOMContentLoaded", function () {
   // Envelope and Wedding Content Elements
   const urlParams = new URLSearchParams(window.location.search);
   const fromGallery = urlParams.get("from") === "gallery";
+  const fromAttire = urlParams.get("from") === "attire";
+  const returnSection = history.state?.weddingReturnSection;
+  const envelopeAlreadyOpened = fromGallery || fromAttire || history.state?.weddingEnvelopeOpened === true;
+
+  // Remember the opened invitation in this browser history entry.
+  function rememberOpenedEnvelope(section = null) {
+    history.replaceState({
+      ...history.state,
+      weddingEnvelopeOpened: true,
+      weddingReturnSection: section
+    }, "");
+  }
   const mainNav = document.querySelector(".main-nav");
   const envelopeContainer = document.getElementById("envelopeContainer");
   const weddingContent = document.getElementById("weddingContent");
@@ -388,15 +400,17 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   // Initialize - Hide wedding content initially
-  if (!fromGallery && weddingContent) {
+  if (!envelopeAlreadyOpened && weddingContent) {
     weddingContent.style.display = "none";
   }
 
-  if (!fromGallery && mainNav) {
+  if (!envelopeAlreadyOpened && mainNav) {
     mainNav.classList.remove("show-nav");
   }
   // When envelope is opened, show wedding content
-  if (fromGallery) {
+  if (envelopeAlreadyOpened) {
+    // Restore the opened envelope when returning from either secondary page.
+    rememberOpenedEnvelope(returnSection || null);
     // simulate envelope already opened
     if (openEnvCheckbox) {
       openEnvCheckbox.checked = true;
@@ -410,6 +424,7 @@ document.addEventListener("DOMContentLoaded", function () {
     if (envelopeContainer) {
       envelopeContainer.style.display = "none";
     }
+    document.getElementById("envelopeVideo")?.pause();
 
     if (weddingContent) {
       weddingContent.style.display = "block";
@@ -423,12 +438,16 @@ document.addEventListener("DOMContentLoaded", function () {
 
     // ensure layout renders correctly
     setTimeout(() => {
-      const target = window.location.hash || "#home";
+      const targetId = returnSection || window.location.hash.slice(1) ||
+          (fromAttire ? "attire" : fromGallery ? "gallery" : "");
+      const target = document.getElementById(targetId);
 
-      window.scrollTo({
-        top: document.querySelector(target)?.offsetTop - 80 || 0,
-        behavior: "instant"
-      });
+      if (target) {
+        window.scrollTo({
+          top: Math.max(0, target.offsetTop - 80),
+          behavior: "instant"
+        });
+      }
     }, 50);
     setTimeout(() => {
       initBackgroundSlider();
@@ -478,6 +497,7 @@ document.addEventListener("DOMContentLoaded", function () {
               setTimeout(() => {
                 envelopeContainer.style.display = "none";
                 weddingContent.style.display = "block";
+                rememberOpenedEnvelope();
 
                 if (mainNav) {
                   mainNav.classList.add("show-nav");
@@ -1580,9 +1600,17 @@ document.addEventListener("DOMContentLoaded", function () {
 
   if (openFullGalleryBtn) {
     openFullGalleryBtn.addEventListener("click", function () {
+      rememberOpenedEnvelope("gallery");
       window.location.href = "full-gallery.html";
     });
   }
+
+  // Preserve the return section before opening an attire sample.
+  document.querySelectorAll(".attire-sample-btn").forEach((link) => {
+    link.addEventListener("click", () => {
+      rememberOpenedEnvelope("attire");
+    });
+  });
 
   // Show message
   function showMessage(text, type) {
@@ -1674,7 +1702,9 @@ document.addEventListener("DOMContentLoaded", function () {
         });
 
         // Update URL hash for direct linking
-        history.pushState(null, null, targetId);
+        history.pushState({
+          weddingEnvelopeOpened: history.state?.weddingEnvelopeOpened === true
+        }, null, targetId);
       }
     });
   });
