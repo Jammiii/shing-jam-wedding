@@ -1598,21 +1598,134 @@ document.addEventListener("DOMContentLoaded", function () {
   updateCube();
   const openFullGalleryBtn = document.getElementById("openFullGallery");
 
+  // Open the existing secondary pages inside the invitation, not in place of it.
+  // The original audio element, playlist, and wedding content remain mounted.
+  let weddingSubpageOverlay = null;
+  let weddingSubpageUrl = null;
+  let weddingSubpageFocus = null;
+  let weddingSubpageScroll = null;
+  let weddingSubpageOverflow = "";
+  let weddingSubpagePlayerZ = "";
+  let weddingSubpageInert = [];
+  let weddingSubpageClosing = false;
+
+  function validWeddingSubpage(value) {
+    if (typeof value !== "string") return null;
+    try {
+      const url = new URL(value, window.location.href);
+      if (url.origin !== window.location.origin) return null;
+      if (url.pathname === "/full-gallery.html" && !url.hash && !url.search) return url;
+      if (url.pathname === "/attire-sample.html" && !url.search &&
+          ["#parents", "#maid-bestman", "#secondary-sponsors", "#bridesmaids-groomsmen",
+            "#godparents", "#kids", "#guests"].includes(url.hash)) return url;
+    } catch (error) {}
+    return null;
+  }
+
+  function hideWeddingSubpage() {
+    if (!weddingSubpageOverlay) return;
+    weddingSubpageOverlay.remove();
+    weddingSubpageOverlay = null;
+    weddingSubpageUrl = null;
+    weddingSubpageInert.forEach(([element, previous]) => { element.inert = previous; });
+    weddingSubpageInert = [];
+    document.documentElement.style.overflow = weddingSubpageOverflow;
+    if (spotifyPlayer) spotifyPlayer.style.zIndex = weddingSubpagePlayerZ;
+    if (weddingSubpageScroll) {
+      window.scrollTo({ left: weddingSubpageScroll.x, top: weddingSubpageScroll.y, behavior: "instant" });
+    }
+    if (weddingSubpageFocus?.isConnected) weddingSubpageFocus.focus({ preventScroll: true });
+    weddingSubpageFocus = null;
+    weddingSubpageScroll = null;
+  }
+
+  function showWeddingSubpage(url) {
+    if (weddingSubpageUrl === url.href && weddingSubpageOverlay) return;
+    hideWeddingSubpage();
+    weddingSubpageUrl = url.href;
+    weddingSubpageFocus = document.activeElement;
+    weddingSubpageScroll = { x: window.scrollX, y: window.scrollY };
+    weddingSubpageOverflow = document.documentElement.style.overflow;
+    weddingSubpagePlayerZ = spotifyPlayer?.style.zIndex || "";
+
+    const overlay = document.createElement("div");
+    overlay.id = "weddingSubpageOverlay";
+    overlay.setAttribute("role", "dialog");
+    overlay.setAttribute("aria-label", url.pathname === "/full-gallery.html" ? "Prenup Gallery" : "Wedding Attire Guide");
+    Object.assign(overlay.style, {
+      position: "fixed", inset: "0", zIndex: "100000", background: "#013402",
+      overflow: "hidden", overscrollBehavior: "contain"
+    });
+
+    const frame = document.createElement("iframe");
+    frame.title = overlay.getAttribute("aria-label");
+    Object.assign(frame.style, { display: "block", width: "100%", height: "100%", border: "0" });
+    // Assign the initial URL before insertion, avoiding an extra frame history step.
+    frame.src = url.href;
+    overlay.appendChild(frame);
+    weddingSubpageOverlay = overlay;
+
+    // Lock the underlying page without removing or pausing its audio player.
+    weddingSubpageInert = Array.from(document.body.children)
+      .filter(element => element !== spotifyPlayer && !["SCRIPT", "STYLE", "LINK"].includes(element.tagName))
+      .map(element => [element, element.inert]);
+    weddingSubpageInert.forEach(([element]) => { element.inert = true; });
+    document.documentElement.style.overflow = "hidden";
+    if (spotifyPlayer) spotifyPlayer.style.zIndex = "100001";
+    document.body.appendChild(overlay);
+    frame.focus();
+  }
+
+  function openWeddingSubpage(value) {
+    const url = validWeddingSubpage(value);
+    if (!url || weddingSubpageOverlay) return;
+    history.pushState({
+      ...history.state,
+      weddingEnvelopeOpened: true,
+      weddingSubpage: url.pathname + url.hash
+    }, "");
+    showWeddingSubpage(url);
+  }
+
+  // Called by the existing Back buttons in the same-origin embedded pages.
+  window.closeWeddingSubpage = function () {
+    if (!weddingSubpageOverlay || weddingSubpageClosing) return;
+    weddingSubpageClosing = true;
+    history.back();
+  };
+
+  window.addEventListener("popstate", function () {
+    weddingSubpageClosing = false;
+    const url = validWeddingSubpage(history.state?.weddingSubpage);
+    if (url) showWeddingSubpage(url);
+    else hideWeddingSubpage();
+  });
+
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape" && weddingSubpageOverlay) {
+      event.preventDefault();
+      window.closeWeddingSubpage();
+    }
+  });
+
   if (openFullGalleryBtn) {
     openFullGalleryBtn.addEventListener("click", function () {
-      rememberOpenedEnvelope("gallery");
-      saveMusicState();
-      window.location.href = "full-gallery.html";
+      openWeddingSubpage("full-gallery.html");
     });
   }
 
-  // Preserve the return section before opening an attire sample.
   document.querySelectorAll(".attire-sample-btn").forEach((link) => {
-    link.addEventListener("click", () => {
-      rememberOpenedEnvelope("attire");
-      saveMusicState();
+    link.addEventListener("click", (event) => {
+      // Preserve normal browser behavior for opening links in another tab.
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+      event.preventDefault();
+      openWeddingSubpage(link.href);
     });
   });
+
+  // Restore an open overlay after an actual reload, using V8 music restoration.
+  const initialWeddingSubpage = validWeddingSubpage(history.state?.weddingSubpage);
+  if (initialWeddingSubpage) showWeddingSubpage(initialWeddingSubpage);
 
   // Show message
   function showMessage(text, type) {
