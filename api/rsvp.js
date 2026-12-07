@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { readDeadline } from "./_deadline";
 
 const supabase = createClient(
   process.env.SUPABASE_URL,
@@ -10,7 +11,20 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: "Method not allowed" });
   }
 
+  res.setHeader("Cache-Control", "no-store");
+
   try {
+    let settings;
+    try {
+      settings = await readDeadline();
+    } catch (error) {
+      console.error("RSVP deadline check failed:", error);
+      return res.status(503).json({ success: false, code: "RSVP_DEADLINE_UNAVAILABLE", error: "RSVP is temporarily unavailable. Please try again." });
+    }
+    if (settings.passed) {
+      return res.status(403).json({ success: false, code: "RSVP_CLOSED", error: "RSVP is closed. Please contact the couple directly." });
+    }
+
     const {
       guest_name,
       relationship,
@@ -56,6 +70,12 @@ export default async function handler(req, res) {
       ])
       .select();
 
+    if (error?.message === "RSVP_CLOSED") {
+      return res.status(403).json({ success: false, code: "RSVP_CLOSED", error: "RSVP is closed. Please contact the couple directly." });
+    }
+    if (error?.message === "RSVP_DEADLINE_UNAVAILABLE") {
+      return res.status(503).json({ success: false, code: "RSVP_DEADLINE_UNAVAILABLE", error: "RSVP is temporarily unavailable. Please try again." });
+    }
     if (error) throw error;
 
     if (message) {
