@@ -9652,3 +9652,9 @@ button.details-btn {
 }
 
 #adminContent .guest-management-table { min-width: 600px; }
+
+
+/* RSVP deadline — minimalist registration labels only. */
+.rsvp-deadline-date { margin: 0 0 0.85rem; text-align: center; font-size: 0.86rem; font-weight: 600; letter-spacing: 0.04em; color: inherit; }
+.rsvp-deadline-warning { margin: 0 0 1rem; padding: 0.65rem 0.85rem; border: 1px solid #d6c6a5; border-radius: 8px; background: #faf6e9; color: #655224; font-size: 0.85rem; text-align: center; }
+.rsvp-deadline-warning[hidden] { display: none !important; }
