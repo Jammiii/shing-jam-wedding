@@ -1234,6 +1234,8 @@
     <section id="rsvp" class="rsvp-section">
       <h2 class="section-title">RSVP</h2><br>
       <div class="rsvp-container">
+        <p id="rsvpDeadlineDate" class="rsvp-deadline-date">RSVP deadline · Checking availability…</p>
+        <p id="rsvpDeadlineWarning" class="rsvp-deadline-warning" role="status" hidden></p>
         <div id="deadlineMessage" class="message error" style="display: none;">
           <i class="fas fa-exclamation-circle"></i> RSVP deadline has passed. Please contact the couple directly.
         </div>
@@ -1704,6 +1706,30 @@
               <div id="mealPreferenceChart" class="dashboard-meal-chart"></div>
             </section>
           </div>
+
+          <!-- RSVP deadline management: independent of guest records and messages. -->
+          <details id="deadlineManagement" class="dashboard-table-panel guest-management">
+            <summary class="guest-management-summary">
+              <span><i class="fas fa-calendar-check" aria-hidden="true"></i> RSVP Deadline</span>
+              <span id="deadlineAdminStatus" class="dashboard-chart-note">Checking…</span>
+            </summary>
+            <div class="guest-management-body">
+              <form id="deadlineAdminForm" class="guest-management-form">
+                <label for="deadlineEditor">Deadline (Asia/Manila · Philippine time)</label>
+                <div class="guest-management-controls">
+                  <input id="deadlineEditor" type="datetime-local" step="1" required disabled>
+                  <button type="submit" class="guest-action guest-action-primary" disabled>Save deadline</button>
+                </div>
+              </form>
+              <div class="guest-management-controls">
+                <button type="button" class="guest-action" data-rsvp-deadline-mode="automatic" disabled>Automatic</button>
+                <button type="button" class="guest-action guest-action-primary" data-rsvp-deadline-mode="open" disabled>Reopen RSVP</button>
+                <button type="button" class="guest-action guest-action-warning" data-rsvp-deadline-mode="closed" disabled>Close RSVP</button>
+              </div>
+              <p class="dashboard-chart-note">Automatic closes at the saved deadline. Manual open stays open until you change the mode.</p>
+              <p id="deadlineAdminNotice" class="guest-management-notice" role="status" aria-live="polite"></p>
+            </div>
+          </details>
 
           <!-- Guest List Management: independent of submitted RSVP records. -->
           <details id="guestManagement" class="dashboard-table-panel guest-management">
