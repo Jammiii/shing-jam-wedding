@@ -1032,11 +1032,203 @@ document.addEventListener("DOMContentLoaded", function () {
     return errors;
   }
 
+  // RSVP deadline — server-controlled settings, refreshed without reloading the page.
+  let deadlineState = null;
+  let deadlineReceivedAt = 0;
+  let deadlineRequest = 0;
+  let deadlineBoundaryTimer;
+  let deadlineSubmitting = false;
+  let deadlineSaving = false;
+  let deadlineEditorDirty = false;
+  const deadlineDateLabel = document.getElementById("rsvpDeadlineDate");
+  const deadlineWarning = document.getElementById("rsvpDeadlineWarning");
+  const deadlineAdminStatus = document.getElementById("deadlineAdminStatus");
+  const deadlineAdminForm = document.getElementById("deadlineAdminForm");
+  const deadlineEditor = document.getElementById("deadlineEditor");
+  const deadlineAdminNotice = document.getElementById("deadlineAdminNotice");
+  const deadlineModeButtons = document.querySelectorAll("[data-rsvp-deadline-mode]");
+  const deadlineSubmitButton = rsvpForm?.querySelector('button[type="submit"]');
+  const deadlineSubmitMarkup = deadlineSubmitButton?.innerHTML;
+  const originalRegistrationFields = Array.from(rsvpForm?.querySelectorAll("input, select, textarea, button") || [])
+    .map(field => ({ field, disabled: field.disabled }));
+
+  function deadlineNow() {
+    return deadlineState ? Date.parse(deadlineState.serverNow) + Math.max(0, performance.now() - deadlineReceivedAt) : NaN;
+  }
+
+  function registrationIsOpen() {
+    return !!deadlineState && (deadlineState.mode === "open" ||
+      (deadlineState.mode === "automatic" && deadlineNow() < Date.parse(deadlineState.closesAt)));
+  }
+
+  function deadlineDateText(iso) {
+    const date = new Date(iso);
+    const options = { timeZone: "Asia/Manila" };
+    const day = new Intl.DateTimeFormat("en-US", { ...options, weekday: "long" }).format(date);
+    const label = new Intl.DateTimeFormat("en-US", { ...options, month: "long", day: "numeric", year: "numeric" }).format(date);
+    return `${label} | ${day.toUpperCase()}`;
+  }
+
+  function renderDeadlineState() {
+    const open = registrationIsOpen();
+    const state = deadlineState;
+    const remaining = state ? Date.parse(state.deadline) - deadlineNow() : NaN;
+    for (const {field, disabled} of originalRegistrationFields) {
+      if (field === deadlineSubmitButton && deadlineSubmitting) continue;
+      field.disabled = disabled || !open;
+    }
+    if (deadlineSubmitButton && !deadlineSubmitting) {
+      deadlineSubmitButton.innerHTML = open ? deadlineSubmitMarkup : state ? "RSVP Closed" : "RSVP Unavailable";
+    }
+    if (deadlineMessage) {
+      deadlineMessage.style.display = open ? "none" : "block";
+      deadlineMessage.textContent = state ? "RSVP is closed. Please contact the couple directly." : "Checking RSVP availability. Please try again shortly.";
+    }
+    if (!open && guestSuggestions) {
+      guestSuggestions.replaceChildren();
+      guestSuggestions.style.display = "none";
+    }
+    if (deadlineDateLabel) {
+      deadlineDateLabel.textContent = state ? `${state.mode === "open" ? "Scheduled deadline" : "RSVP deadline"} · ${deadlineDateText(state.deadline)}` : "RSVP deadline · Checking availability…";
+    }
+    if (deadlineWarning) {
+      // Start exactly 7 days before the displayed deadline, not at the start of that calendar day.
+      const showWarning = open && state.mode === "automatic" && remaining <= 7 * 86400000;
+      deadlineWarning.hidden = !showWarning;
+      if (showWarning) {
+        const days = Math.max(0, Math.ceil(remaining / 86400000));
+        deadlineWarning.textContent = days > 0 ? `Kindly confirm your attendance — ${days} ${days === 1 ? "day" : "days"} remaining.` : "RSVP closes shortly. Kindly confirm your attendance.";
+      }
+    }
+    // A status check should never disable the independent RSVP lookup or messages form.
+    if (deadlineAdminStatus) {
+      const modeLabel = state?.mode === "automatic" ? "Automatic" : state?.mode === "open" ? "Manually open" : "Manually closed";
+      const statusLabel = state ? `${open ? "Open" : "Closed"} · ${modeLabel}` : "Unavailable";
+      deadlineAdminStatus.textContent = statusLabel;
+    }
+    if (deadlineEditor && state && !deadlineEditorDirty) {
+      const editorValue = new Date(Date.parse(state.deadline) + 8 * 3600000).toISOString().slice(0, 19);
+      if (deadlineEditor.value !== editorValue && deadlineEditor.value !== editorValue.replace(/:00$/, "")) deadlineEditor.value = editorValue;
+    }
+    if (deadlineAdminForm) {
+      for (const field of deadlineAdminForm.querySelectorAll("input, button")) field.disabled = !state || deadlineSaving;
+    }
+    for (const button of deadlineModeButtons) {
+      button.disabled = !state || deadlineSaving || state.mode === button.dataset.rsvpDeadlineMode;
+    }
+    clearTimeout(deadlineBoundaryTimer);
+    if (state?.mode === "automatic" && open) {
+      // Update at the warning boundary, the next remaining-day boundary, and closing time.
+      const toClose = Date.parse(state.closesAt) - deadlineNow();
+      const toWarning = remaining - 7 * 86400000;
+      const toNextDay = remaining - (Math.ceil(remaining / 86400000) - 1) * 86400000;
+      const next = Math.min(toClose, toWarning > 0 ? toWarning : (remaining > 0 ? toNextDay : toClose), 2147483647);
+      deadlineBoundaryTimer = setTimeout(renderDeadlineState, Math.max(10, Math.ceil(next) + 5));
+    }
+  }
+
+  function acceptDeadlineState(data) {
+    if (!data || !["automatic", "open", "closed"].includes(data.mode) ||
+      ![data.deadline, data.closesAt, data.serverNow].every(v => typeof v === "string" && Number.isFinite(Date.parse(v)))) {
+      throw new Error("Invalid RSVP deadline response");
+    }
+    deadlineState = data;
+    deadlineReceivedAt = performance.now();
+    renderDeadlineState();
+  }
+
+  async function checkRSVPDeadline() {
+    const request = ++deadlineRequest;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
+    try {
+      const response = await fetch("/api/rsvp-deadline", { cache: "no-store", signal: controller.signal });
+      if (!response.ok) throw new Error("RSVP deadline unavailable");
+      const data = await response.json();
+      if (request === deadlineRequest) acceptDeadlineState(data);
+    } catch (error) {
+      if (request === deadlineRequest) {
+        deadlineState = null;
+        renderDeadlineState();
+      }
+      console.error("Error checking deadline:", error);
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  function deadlineAdminFeedback(text, isError = false) {
+    if (!deadlineAdminNotice) return;
+    deadlineAdminNotice.textContent = text;
+    deadlineAdminNotice.classList.toggle("is-error", isError);
+  }
+
+  async function saveDeadlineSettings(changes) {
+    const token = localStorage.getItem("adminToken");
+    if (!token || deadlineSaving) return;
+    deadlineSaving = true;
+    renderDeadlineState();
+    deadlineAdminFeedback("Saving…");
+    try {
+      const response = await fetch("/api/rsvp-deadline", {
+        method: "PATCH", cache: "no-store",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify(changes)
+      });
+      const data = await response.json();
+      if (localStorage.getItem("adminToken") !== token) return;
+      if (response.status === 401) {
+        localStorage.removeItem("adminToken");
+        localStorage.removeItem("adminUser");
+        setAdminLoggedIn(false);
+        return;
+      }
+      if (!response.ok) throw new Error(data.error || "Could not save RSVP settings.");
+      ++deadlineRequest;
+      if (Object.prototype.hasOwnProperty.call(changes, "deadline")) deadlineEditorDirty = false;
+      acceptDeadlineState(data);
+      deadlineAdminFeedback("RSVP settings saved.");
+    } catch (error) {
+      if (localStorage.getItem("adminToken") === token) deadlineAdminFeedback(error.message || "Could not save RSVP settings.", true);
+      void checkRSVPDeadline();
+    } finally {
+      deadlineSaving = false;
+      renderDeadlineState();
+    }
+  }
+
+  deadlineEditor?.addEventListener("input", () => { deadlineEditorDirty = true; });
+  deadlineAdminForm?.addEventListener("submit", event => {
+    event.preventDefault();
+    if (deadlineEditor?.value) void saveDeadlineSettings({ deadline: deadlineEditor.value });
+  });
+  for (const button of deadlineModeButtons) {
+    button.addEventListener("click", () => {
+      const mode = button.dataset.rsvpDeadlineMode;
+      const prompt = mode === "open" ? "Reopen RSVP manually? It will remain open until you close it or restore automatic mode." :
+        mode === "closed" ? "Close RSVP now? The status checker and messages will remain available." :
+        "Restore automatic closing at the saved Philippine deadline?";
+      if (window.confirm(prompt)) void saveDeadlineSettings({ mode });
+    });
+  }
+  renderDeadlineState();
+  void checkRSVPDeadline();
+  setInterval(checkRSVPDeadline, 30000);
+  window.addEventListener("pageshow", checkRSVPDeadline);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) { renderDeadlineState(); void checkRSVPDeadline(); }
+  });
+
   // Form submission
   if (rsvpForm) {
     rsvpForm.addEventListener("submit", async function (e) {
       e.preventDefault();
 
+      if (!registrationIsOpen() || deadlineSubmitting) {
+        renderDeadlineState();
+        void checkRSVPDeadline();
+        return;
+      }
       const formData = new FormData(this);
       const errors = validateForm(formData);
 
@@ -1046,7 +1238,7 @@ document.addEventListener("DOMContentLoaded", function () {
       }
 
       const submitBtn = this.querySelector('button[type="submit"]');
-      const originalText = submitBtn.innerHTML;
+      deadlineSubmitting = true;
 
       submitBtn.disabled = true;
       submitBtn.innerHTML =
@@ -1098,14 +1290,19 @@ document.addEventListener("DOMContentLoaded", function () {
             await loadAdminData();
           }
         } else {
+          if (["RSVP_CLOSED", "RSVP_DEADLINE_UNAVAILABLE"].includes(result.code)) {
+            deadlineState = null;
+            renderDeadlineState();
+            void checkRSVPDeadline();
+          }
           showToast(result.error || "An error occurred", "error");
         }
       } catch (error) {
         console.error("RSVP submission error:", error);
         showToast("Something went wrong. Please try again.", "error");
       } finally {
-        submitBtn.disabled = false;
-        submitBtn.innerHTML = originalText;
+        deadlineSubmitting = false;
+        renderDeadlineState();
       }
     });
   }
@@ -1858,8 +2055,6 @@ document.addEventListener("DOMContentLoaded", function () {
   setInterval(updateSecondaryCountdown, 1000);
   updateSecondaryCountdown();
 
-  // Check RSVP deadline on load
-  checkRSVPDeadline();
 
   // Admin Panel Functions
   if (adminLink) {
@@ -1888,7 +2083,12 @@ document.addEventListener("DOMContentLoaded", function () {
     if (loginFormContainer) loginFormContainer.style.display = isLoggedIn ? "none" : "block";
     if (adminContent) adminContent.style.display = isLoggedIn ? "block" : "none";
     if (logoutBtn) logoutBtn.hidden = !isLoggedIn;
-    if (!isLoggedIn) clearGuestManagement();
+    if (!isLoggedIn) {
+      clearGuestManagement();
+      deadlineEditorDirty = false;
+      deadlineAdminFeedback("");
+      renderDeadlineState();
+    }
   }
 
   async function showAdminPanel() {
@@ -1942,6 +2142,7 @@ document.addEventListener("DOMContentLoaded", function () {
     updateRSVPTable(adminAllRsvps);
     setAdminLoggedIn(true);
     void loadGuestManagement();
+    void checkRSVPDeadline();
   }
 
   // Guest List Management. Keeps invitation records separate from the RSVP table.
@@ -2401,81 +2602,6 @@ document.addEventListener("DOMContentLoaded", function () {
       }).join("") : '<p class="dashboard-chart-empty">No attending guest meal preferences yet.</p>';
     }
   }
-
-  async function checkRSVPDeadline() {
-    if (!deadlineMessage) return;
-
-    try {
-      const response = await fetch("/api/rsvp-deadline");
-      const data = await response.json();
-
-      if (data.passed) {
-        deadlineMessage.style.display = "block";
-
-        if (rsvpForm) {
-          // Disable ALL input fields
-          const allInputs = rsvpForm.querySelectorAll('input, select, textarea, button');
-          allInputs.forEach(el => {
-            el.disabled = true;
-          });
-
-          // Specifically disable and update submit button
-          if (submitBtn) {
-            submitBtn.disabled = true;
-            submitBtn.textContent = "RSVP Closed";
-            submitBtn.style.opacity = "0.6";
-            submitBtn.style.cursor = "not-allowed";
-          }
-
-          // Also disable the name input and suggestions
-          if (guestInput) {
-            guestInput.disabled = true;
-            guestInput.placeholder = "RSVP is now closed";
-          }
-
-          // Hide suggestions if visible
-          if (guestSuggestions) {
-            guestSuggestions.style.display = "none";
-          }
-
-          // Disable attendance select
-          if (attendanceSelect) {
-            attendanceSelect.disabled = true;
-          }
-
-          // Disable meal preference group fields
-          if (mealPreferenceGroup) {
-            const mealFields = mealPreferenceGroup.querySelectorAll('select, input');
-            mealFields.forEach(field => {
-              field.disabled = true;
-            });
-          }
-
-          // Disable message textarea
-          if (guestMessage) {
-            guestMessage.disabled = true;
-            guestMessage.placeholder = "RSVP is now closed";
-          }
-
-          // Disable relationship select
-          if (relationshipSelect) {
-            relationshipSelect.disabled = true;
-          }
-
-          // Hide search/suggestions if needed
-          if (statusSearch) {
-            statusSearch.disabled = true;
-            statusSearch.placeholder = "RSVP is closed";
-          }
-
-          console.log("RSVP deadline passed - all form fields disabled");
-        }
-      }
-    } catch (error) {
-      console.error("Error checking deadline:", error);
-    }
-  }
-
 
   // DELETE RSVP: separate admin-only feature; existing RSVP and export logic remains intact.
   const deleteRsvpDialog = document.getElementById("deleteRsvpDialog");
