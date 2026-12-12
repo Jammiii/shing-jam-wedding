@@ -578,16 +578,20 @@ document.addEventListener("DOMContentLoaded", function () {
   const scrollProgress = document.querySelector(".scroll-progress");
   const songs = [
     {
+      title: "Araw-araw",
+      src: "./frontend/music/Araw-araw.webm"      
+    },
+    {
       title: "Tahanan",
       src: "./frontend/music/Tahanan.webm"
-    },
+    },    
     {
       title: "Bawat Daan",
       src: "./frontend/music/Bawat_Daan.webm"
     },
     {
-      title: "Araw-araw",
-      src: "./frontend/music/Araw-araw.webm"
+      title: "From This Moment On",
+      src: "./frontend/music/From This Moment On.webm"
     }
   ];
 
